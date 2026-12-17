@@ -10,6 +10,24 @@
   const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
   const fmt = (n) => '$' + Math.round(n).toLocaleString('es-CL');
 
+  /* "Ver mi rutina": con <base href="/"> el href="#rutina" navegaría a la
+     portada. Se engancha antes de cualquier espera para que el clic funcione
+     en cuanto la página está disponible. */
+  $$('a[href="#rutina"]').forEach((a) => {
+    a.addEventListener('click', (ev) => {
+      const destino = $('#rutina');
+      if (!destino) return;
+      ev.preventDefault();
+      const header = $('.site-header');
+      const margen = (header ? header.getBoundingClientRect().height : 0) + 14;
+      const y = destino.getBoundingClientRect().top + window.pageYOffset - margen;
+      window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+      /* El hash se arma con la URL actual: un '#rutina' relativo lo resolvería
+         contra <base href="/"> y cambiaría la barra de direcciones a la raíz. */
+      history.replaceState(null, '', location.href.split('#')[0] + '#rutina');
+    });
+  });
+
   const data = D && D.cargar();
   if (!data) {
     const loader = $('[data-rp-loading]');
@@ -57,7 +75,7 @@
   $('[data-rp-lead]').textContent = `Detectamos ${p1.largo}${extraPreoc}.${extraSol} Esta es la rutina pensada específicamente para ti.`;
 
   const tags = $('[data-rp-tags]');
-  [cap(E.tiposLargo[P.tipo]), cap(p1.largo), `Sensibilidad ${E.sensibilidad[P.sensibilidad].toLowerCase()}`, `Exposición solar ${E.sol[P.sol]}`]
+  [cap(E.tiposLargo[P.tipo]), cap(p1.largo), `Sensibilidad ${E.sensibilidad[P.sensibilidad].toLowerCase()}`, `Exposición solar ${E.sol[P.sol]}`, `Hidratación ${E.hidratacion[P.tipo].toLowerCase()}`, `Rutina ${E.rutina[P.rutina].toLowerCase()}`]
     .forEach((t) => { const s = document.createElement('span'); s.className = 'badge badge-accent'; s.textContent = t; tags.appendChild(s); });
 
   /* Barras de perfil: indicadores documentados (calcularIndicadores). */
@@ -160,6 +178,25 @@
     pintarPasos('pm', rutina.noche);
     $('[data-rp-count]').textContent = rutina.ids.length;
   };
+
+  /* Porcentaje de compatibilidad (el dato del antiguo resumen del test). */
+  const pintarCompatibilidad = () => {
+    const productos = (rutina.ids || [])
+      .map((id) => D.CATALOGO.find((p) => p.id === id))
+      .filter(Boolean);
+    const pct = productos.length
+      ? Math.round(productos.reduce((a, p) => a + D.matchProducto(P, p), 0) / productos.length)
+      : 0;
+    const score = $('[data-rp-score]');
+    if (score) score.textContent = pct + '%';
+    const ring = $('[data-rp-score-ring]');
+    if (ring) ring.style.strokeDashoffset = String(327 * (1 - pct / 100));
+    const texto = $('[data-rp-score-text]');
+    if (texto) {
+      const etiqueta = pct >= 80 ? 'Muy alta' : pct >= 60 ? 'Alta' : pct >= 40 ? 'Media' : 'En progreso';
+      texto.textContent = `${etiqueta}: los productos de tu rutina están alineados con lo que pide tu piel.`;
+    }
+  };
   $('[data-panel="am"]').dataset.label = 'Rutina de mañana';
   $('[data-panel="pm"]').dataset.label = 'Rutina de noche';
 
@@ -186,6 +223,7 @@
     const nota = $('[data-rp-level-note]');
     if (nota) nota.textContent = NOTAS_NIVEL[nivel] || '';
     pintarRutina();
+    pintarCompatibilidad();
     actualizarTotal();
   };
   $$('.rp-level-btn').forEach((b) => b.addEventListener('click', () => aplicarNivel(b.dataset.level)));

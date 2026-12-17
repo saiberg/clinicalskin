@@ -75,31 +75,21 @@
       </div>
 
       <div class="dx-analyzing" data-view="analyzing" hidden>
-        <div class="dx-spinner"></div>
+        <div class="dx-scan-stage" aria-hidden="true">
+          <div class="dx-scan-ring">
+            <svg viewBox="0 0 160 160">
+              <circle class="dx-scan-track" cx="80" cy="80" r="70"></circle>
+              <circle class="dx-scan-arc" cx="80" cy="80" r="70" data-dx-scan-arc></circle>
+            </svg>
+            <span class="dx-scan-orbit"></span>
+            <div class="dx-scan-core">
+              <strong data-dx-scan-pct>0%</strong>
+              <small data-dx-scan-label>Iniciando análisis</small>
+            </div>
+          </div>
+        </div>
         <h2>Analizando tu piel…</h2>
         <ul class="dx-log" data-dx-log></ul>
-      </div>
-
-      <div class="dx-result" data-view="result" hidden>
-        <span class="eyebrow">Diagnóstico listo</span>
-        <h2 data-dx-title></h2>
-        <p data-dx-text></p>
-
-        <div class="dx-result-grid">
-          <div class="dx-score">
-            <svg viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="52"/><circle class="fg" cx="60" cy="60" r="52" data-dx-score-ring/></svg>
-            <div><strong data-dx-score>0%</strong><small>compatibilidad de tu rutina</small></div>
-          </div>
-          <div class="dx-chips" data-dx-chips></div>
-        </div>
-
-        <div class="dx-routine" data-dx-routine></div>
-
-        <div class="dx-cta">
-          <a href="resultado.html" class="btn btn-primary">Ver mi rutina completa</a>
-          <button type="button" class="btn btn-ghost" data-dx-restart>Repetir escaneo</button>
-        </div>
-        <p class="dx-disclaimer">Recomendación orientativa basada en tus respuestas; no reemplaza una consulta dermatológica.</p>
       </div>
 
     </section>

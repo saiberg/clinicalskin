@@ -134,6 +134,7 @@
   const respuestas = {};
   let paso = 0;
   let bloqueado = false;
+  let rafScan = 0;
   const timers = [];
 
   const mostrar = (nombre) => {
@@ -185,7 +186,10 @@
   const pintarPregunta = (atras) => {
     const q = PREGUNTAS[paso];
     const cont = $('[data-dx-question]');
-    cont.className = 'dx-question' + (atras ? ' back' : '');
+    /* La clase se quita aquí y se vuelve a poner tras el innerHTML con un
+       reflow: si se reasigna la misma clase, el navegador no reinicia la
+       animación de entrada y el cambio de pregunta se ve instantáneo. */
+    cont.classList.remove('dx-question', 'back');
     const esMulti = q.tipo === 'multi';
     const esHabitos = q.tipo === 'habitos';
     cont.innerHTML = `
@@ -221,27 +225,45 @@
         }
         $('h3', b).textContent = o.t;
         $('p', b).textContent = o.d;
+        b.style.setProperty('--i', i);
         b.addEventListener('click', () => (esMulti ? alternarMulti(i) : elegir(i)));
         grid.appendChild(b);
       });
       if (esMulti) {
         const contBtn = $('[data-dx-continue]', cont);
-        if (contBtn) contBtn.addEventListener('click', continuarMulti);
+        if (contBtn) {
+          contBtn.addEventListener('click', continuarMulti);
+          contBtn.style.setProperty('--i', q.opciones.length);
+        }
       }
     }
+
+    void cont.offsetWidth;
+    cont.classList.add('dx-question');
+    if (atras) cont.classList.add('back');
 
     const bar = $('.dx-bar');
     $('[data-dx-bar]').style.width = (paso / PREGUNTAS.length) * 100 + '%';
     bar.setAttribute('aria-valuenow', paso);
     $('[data-dx-count]').textContent = `${q.n}/${PREGUNTAS.length}`;
+    /* Pulso del paso en la barra superior: refuerza que se avanzó. */
+    const top = $('.dx-top');
+    if (top) {
+      top.classList.remove('dx-step');
+      void top.offsetWidth;
+      top.classList.add('dx-step');
+    }
     $('[data-dx-back]').disabled = paso === 0;
     actualizarContador();
     pintarPerfil();
     /* Al cambiar de pregunta, volver arriba para que no quede fuera de foco
-       (la pregunta 2 es mucho más larga que las demás). */
+       (la pregunta 2 es mucho más larga que las demás). Se descuenta el alto
+       del header fijo (sticky) para que el panel quede visible debajo de él. */
     const panel = $('.dx-panel');
     if (panel) {
-      const y = panel.getBoundingClientRect().top + window.pageYOffset - 90;
+      const header = $('.site-header');
+      const margen = (header ? header.getBoundingClientRect().height : 0) + 14;
+      const y = panel.getBoundingClientRect().top + window.pageYOffset - margen;
       window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
     }
   };
@@ -258,6 +280,7 @@
         <label><input type="radio" name="preferencia" value="completa" ${h.preferencia === 'completa' ? 'checked' : ''}> Completa (más pasos)</label>
       </fieldset>
       <button type="button" class="btn btn-primary dx-continue" data-dx-continue>Ver mi resultado</button>`;
+    $$('.dx-habito, .dx-preferencia, .dx-continue', grid).forEach((el, i) => el.style.setProperty('--i', i));
     const btn = $('[data-dx-continue]', grid);
     if (btn) btn.addEventListener('click', () => {
       const protector = $('input[name="protector"]', grid).checked;
@@ -360,100 +383,62 @@
       `Tolerancia a activos: ${P.tolerancia}`,
       'Seleccionando los productos de tu rutina'
     ];
+    const fases = [
+      'Identificando tu tipo de piel',
+      'Evaluando tu sensibilidad',
+      'Calculando tu tolerancia',
+      'Seleccionando productos'
+    ];
     const log = $('[data-dx-log]');
     log.innerHTML = '';
+
+    /* Anillo de escaneo: el arco y el porcentaje avanzan en sincronía con la
+       duración total del análisis. */
+    const pctEl = $('[data-dx-scan-pct]');
+    const labelEl = $('[data-dx-scan-label]');
+    const arc = $('[data-dx-scan-arc]');
+    const CIRC = 2 * Math.PI * 70;
+    const DURACION = 250 + pasos.length * 520 + 400;
+    if (arc) arc.style.strokeDashoffset = String(CIRC);
+    if (pctEl) pctEl.textContent = '0%';
+    if (labelEl) labelEl.textContent = 'Iniciando análisis';
+
+    const inicio = performance.now();
+    const pintarAvance = (ahora) => {
+      const t = Math.min(1, (ahora - inicio) / DURACION);
+      if (pctEl) pctEl.textContent = Math.round(t * 100) + '%';
+      if (arc) arc.style.strokeDashoffset = String(CIRC * (1 - t));
+      if (t < 1) rafScan = requestAnimationFrame(pintarAvance);
+    };
+    cancelAnimationFrame(rafScan);
+    rafScan = requestAnimationFrame(pintarAvance);
+
     pasos.forEach((t, i) => {
       const li = document.createElement('li');
       li.textContent = t;
       log.appendChild(li);
-      timers.push(setTimeout(() => li.classList.add('show'), 250 + i * 520));
+      timers.push(setTimeout(() => {
+        li.classList.add('show');
+        if (labelEl) labelEl.textContent = fases[i] || 'Finalizando análisis';
+      }, 250 + i * 520));
     });
-    timers.push(setTimeout(() => resultado(data), 250 + pasos.length * 520 + 400));
+    timers.push(setTimeout(() => resultado(), DURACION));
   };
 
-  const resultado = (data) => {
-    const D = window.CS_DIAG;
-    const E = D.CONFIG.etiquetas;
-    const P = data.perfil;
-    const p1 = D.CONFIG.preocupaciones[P.preoc1] || {};
-    const rutina = D.armarRutina(P);
-
-    $('[data-dx-title]').textContent = `Tu piel es ${(E.tipos[P.tipo] || '').toLowerCase()}, con tendencia a ${p1.corto || ''}`;
-    $('[data-dx-text]').textContent = (D.CONFIG.resumen.finQuiz || {})[P.preoc1] || '';
-
-    const chips = [
-      ['Tipo', E.tipos[P.tipo]],
-      ['Prioridad', p1.titulo],
-      ['Sensibilidad', E.sensibilidad[P.sensibilidad]],
-      ['Hidratación', E.hidratacion[P.tipo]],
-      ['Rutina actual', E.rutina[P.rutina]]
-    ];
-    const cont = $('[data-dx-chips]');
-    cont.innerHTML = '';
-    chips.forEach(([k, v]) => {
-      const s = document.createElement('span');
-      s.className = 'dx-chip';
-      s.append(k + ': ');
-      const b = document.createElement('b');
-      b.textContent = v || '—';
-      s.appendChild(b);
-      cont.appendChild(s);
-    });
-
-    const productos = D.CATALOGO.filter((p) => rutina.ids.includes(p.id));
-    const wrap = $('[data-dx-routine]');
-    wrap.innerHTML = '';
-    productos.forEach((p, i) => {
-      const d = document.createElement('div');
-      d.className = 'dx-prod';
-      d.style.animationDelay = 300 + i * 120 + 'ms';
-      const img = document.createElement('img');
-      img.src = p.img; img.alt = p.nombre; img.loading = 'lazy';
-      const s = document.createElement('span');
-      s.textContent = E.paso[p.paso] || '';
-      const n = document.createElement('strong');
-      n.textContent = p.nombre;
-      d.append(img, s, n);
-      wrap.appendChild(d);
-    });
-
-    const pct = productos.length
-      ? Math.round(productos.reduce((a, p) => a + D.matchProducto(P, p), 0) / productos.length)
-      : 0;
-    mostrar('result');
-    const ring = $('[data-dx-score-ring]');
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      ring.style.strokeDashoffset = 327 * (1 - pct / 100);
-    }));
-    let cur = 0;
-    const el = $('[data-dx-score]');
-    const tick = setInterval(() => {
-      cur = Math.min(pct, cur + 2);
-      el.textContent = cur + '%';
-      if (cur >= pct) clearInterval(tick);
-    }, 20);
+  /* Al terminar el análisis se pasa directo al resultado completo
+     (resultado.html); ya no hay un resumen intermedio en esta pantalla. */
+  const resultado = () => {
+    cancelAnimationFrame(rafScan);
+    rafScan = 0;
     $('[data-dx-pct]').textContent = '100%';
     ZONAS.forEach((z) => { const el = $(`[data-zone="${z}"]`); if (el) el.classList.add('on'); });
     const wrapScan = $('.dx-face-wrap');
     if (wrapScan) wrapScan.classList.remove('scanning');
-  };
-
-  const reiniciar = () => {
-    timers.splice(0).forEach(clearTimeout);
-    Object.keys(respuestas).forEach((k) => delete respuestas[k]);
-    paso = 0; bloqueado = false;
-    const ring = $('[data-dx-score-ring]');
-    ring.style.strokeDashoffset = 327;
-    ZONAS.forEach((z) => { const el = $(`[data-zone="${z}"]`); if (el) el.classList.remove('on'); });
-    const wrapScan = $('.dx-face-wrap');
-    if (wrapScan) wrapScan.classList.remove('scanning');
-    mostrar('quiz');
-    pintarPregunta(false);
+    window.location.href = 'resultado.html';
   };
 
   $('[data-dx-start]').addEventListener('click', () => { mostrar('quiz'); pintarPregunta(false); });
   $('[data-dx-back]').addEventListener('click', volver);
-  $('[data-dx-restart]').addEventListener('click', reiniciar);
   document.addEventListener('keydown', (e) => {
     if (vistas.quiz.hidden) return;
     const q = PREGUNTAS[paso];
